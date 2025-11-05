@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="zh-TW">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多人投籃遊戲</title>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Arial', sans-serif;
+      overflow: hidden;
+    }
+    
+    html, body {
+      height: 100%;
+      width: 100%;
+    }
+
+    #game-container {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    #game-header {
+      padding: 20px;
+      text-align: center;
+      z-index: 10;
+    }
+
+    #game-title {
+      font-size: 32px;
+      font-weight: bold;
+      margin: 0 0 8px 0;
+    }
+
+    #instruction {
+      font-size: 14px;
+      margin: 0;
+      opacity: 0.8;
+    }
+
+    #game-canvas {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #basketball {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      position: absolute;
+      cursor: pointer;
+      transition: transform 0.1s;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    #basketball:hover {
+      transform: translateX(-50%) scale(1.1);
+    }
+
+    #hoop {
+      position: absolute;
+      top: 15%;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    #score-display {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      font-size: 24px;
+      font-weight: bold;
+      padding: 12px 20px;
+      border-radius: 12px;
+      z-index: 10;
+    }
+
+    #leaderboard {
+      position: absolute;
+      top: 80px;
+      left: 20px;
+      padding: 16px;
+      border-radius: 12px;
+      max-width: 250px;
+      max-height: 60%;
+      overflow-y: auto;
+      z-index: 10;
+    }
+
+    #leaderboard-title {
+      font-size: 18px;
+      font-weight: bold;
+      margin: 0 0 12px 0;
+    }
+
+    .player-entry {
+      padding: 8px 12px;
+      margin: 6px 0;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+    }
+
+    .player-name {
+      font-weight: 600;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .player-score {
+      font-weight: bold;
+      margin-left: 12px;
+    }
+
+    #name-modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+
+    #name-modal-content {
+      padding: 32px;
+      border-radius: 16px;
+      text-align: center;
+      max-width: 400px;
+      width: 90%;
+    }
+
+    #name-modal h2 {
+      margin: 0 0 20px 0;
+      font-size: 24px;
+    }
+
+    #name-input {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border: 2px solid;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      box-sizing: border-box;
+    }
+
+    #start-button {
+      padding: 12px 32px;
+      font-size: 18px;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    #start-button:hover {
+      transform: scale(1.05);
+    }
+
+    #start-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .toast {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 20px 40px;
+      border-radius: 12px;
+      font-size: 32px;
+      font-weight: bold;
+      z-index: 2000;
+      animation: fadeInOut 1s ease-in-out;
+    }
+
+    @keyframes fadeInOut {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+      50% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="https://cdn.tailwindcss.com" type="text/javascript"></script>
+ </head>
+ <body>
+  <div id="game-container">
+   <div id="game-header">
+    <h1 id="game-title">🏀 多人投籃遊戲</h1>
+    <p id="instruction">點擊籃球投籃！看看誰能得到最高分！</p>
+   </div>
+   <div id="game-canvas">
+    <div id="hoop">
+     <svg width="120" height="80" viewbox="0 0 120 80"><rect x="55" y="0" width="10" height="40" fill="#8B4513" /> <ellipse cx="60" cy="45" rx="45" ry="8" fill="none" stroke="#FF6B35" stroke-width="4" /> <path d="M 15 45 Q 15 60, 60 65 Q 105 60, 105 45" fill="none" stroke="#FF6B35" stroke-width="2" />
+     </svg>
+    </div>
+    <div id="basketball">
+     <svg width="50" height="50" viewbox="0 0 50 50"><circle cx="25" cy="25" r="24" fill="#FF8C42" stroke="#D35400" stroke-width="1" /> <path d="M 25 1 Q 25 25, 25 49" stroke="#D35400" stroke-width="1.5" fill="none" /> <path d="M 1 25 Q 25 25, 49 25" stroke="#D35400" stroke-width="1.5" fill="none" /> <path d="M 8 8 Q 25 25, 42 42" stroke="#D35400" stroke-width="1.5" fill="none" /> <path d="M 42 8 Q 25 25, 8 42" stroke="#D35400" stroke-width="1.5" fill="none" />
+     </svg>
+    </div>
+    <div id="score-display">
+     得分: <span id="current-score">0</span>
+    </div>
+    <div id="leaderboard">
+     <h3 id="leaderboard-title">🏆 排行榜</h3>
+     <div id="leaderboard-list"></div>
+    </div>
+   </div>
+   <div id="name-modal">
+    <div id="name-modal-content">
+     <h2>歡迎來到投籃遊戲！</h2><input type="text" id="name-input" placeholder="輸入你的名字" maxlength="20"> <button id="start-button">開始遊戲</button>
+    </div>
+   </div>
+  </div>
+  <script>
+    const defaultConfig = {
+      background_color: "#1a1a2e",
+      surface_color: "#16213e",
+      text_color: "#eee",
+      primary_action_color: "#0f3460",
+      secondary_action_color: "#533483",
+      game_title: "🏀 多人投籃遊戲",
+      instruction_text: "點擊籃球投籃！看看誰能得到最高分！",
+      font_family: "Arial",
+      font_size: 16
+    };
+
+    let currentPlayerRecord = null;
+    let currentScore = 0;
+    let allPlayers = [];
+    let isAnimating = false;
+
+    const dataHandler = {
+      onDataChanged(data) {
+        allPlayers = data.sort((a, b) => b.score - a.score);
+        renderLeaderboard();
+      }
+    };
+
+    async function initGame() {
+      const initResult = await window.dataSdk.init(dataHandler);
+      if (!initResult.isOk) {
+        console.error("Failed to initialize data SDK");
+        return;
+      }
+
+      setupEventListeners();
+    }
+
+    function setupEventListeners() {
+      const nameInput = document.getElementById('name-input');
+      const startButton = document.getElementById('start-button');
+      const basketball = document.getElementById('basketball');
+
+      nameInput.addEventListener('input', (e) => {
+        startButton.disabled = e.target.value.trim().length === 0;
+      });
+
+      nameInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter' && nameInput.value.trim().length > 0) {
+          startGame();
+        }
+      });
+
+      startButton.addEventListener('click', startGame);
+      basketball.addEventListener('click', shootBall);
+    }
+
+    async function startGame() {
+      const nameInput = document.getElementById('name-input');
+      const playerName = nameInput.value.trim();
+      
+      if (playerName.length === 0) return;
+
+      const startButton = document.getElementById('start-button');
+      startButton.disabled = true;
+      startButton.textContent = '載入中...';
+
+      if (allPlayers.length >= 999) {
+        showToast('排行榜已滿！', '#e74c3c');
+        startButton.disabled = false;
+        startButton.textContent = '開始遊戲';
+        return;
+      }
+
+      const createResult = await window.dataSdk.create({
+        player_name: playerName,
+        score: 0,
+        timestamp: new Date().toISOString()
+      });
+
+      if (createResult.isOk) {
+        currentScore = 0;
+        document.getElementById('current-score').textContent = currentScore;
+        document.getElementById('name-modal').style.display = 'none';
+        
+        const newPlayer = allPlayers.find(p => p.player_name === playerName && p.score === 0);
+        if (newPlayer) {
+          currentPlayerRecord = newPlayer;
+        }
+      } else {
+        showToast('無法開始遊戲', '#e74c3c');
+        startButton.disabled = false;
+        startButton.textContent = '開始遊戲';
+      }
+    }
+
+    function shootBall() {
+      if (isAnimating || !currentPlayerRecord) return;
+      
+      isAnimating = true;
+      const ball = document.getElementById('basketball');
+      const hoop = document.getElementById('hoop');
+      
+      const ballRect = ball.getBoundingClientRect();
+      const hoopRect = hoop.getBoundingClientRect();
+      
+      const startX = ballRect.left + ballRect.width / 2;
+      const startY = ballRect.top + ballRect.height / 2;
+      const endX = hoopRect.left + hoopRect.width / 2;
+      const endY = hoopRect.top + hoopRect.height / 2;
+      
+      const randomOffset = (Math.random() - 0.5) * 60;
+      const isSuccess = Math.abs(randomOffset) < 25;
+      
+      animateBall(ball, startX, startY, endX + randomOffset, endY, isSuccess);
+    }
+
+    function animateBall(ball, startX, startY, endX, endY, isSuccess) {
+      const duration = 800;
+      const startTime = Date.now();
+      
+      function animate() {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        
+        const easeProgress = progress < 0.5 
+          ? 2 * progress * progress 
+          : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+        
+        const currentX = startX + (endX - startX) * easeProgress;
+        const arc = Math.sin(progress * Math.PI) * 150;
+        const currentY = startY + (endY - startY) * easeProgress - arc;
+        
+        ball.style.left = currentX + 'px';
+        ball.style.top = currentY + 'px';
+        ball.style.transform = `translate(-50%, -50%) rotate(${progress * 720}deg) scale(${1 - progress * 0.3})`;
+        
+        if (progress < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          finishShot(isSuccess);
+        }
+      }
+      
+      animate();
+    }
+
+    async function finishShot(isSuccess) {
+      const ball = document.getElementById('basketball');
+      
+      if (isSuccess) {
+        currentScore += 2;
+        document.getElementById('current-score').textContent = currentScore;
+        showToast('得分！+2', '#27ae60');
+        
+        if (currentPlayerRecord) {
+          currentPlayerRecord.score = currentScore;
+          const updateResult = await window.dataSdk.update(currentPlayerRecord);
+          if (!updateResult.isOk) {
+            console.error("Failed to update score");
+          }
+        }
+      } else {
+        showToast('沒進！', '#e74c3c');
+      }
+      
+      setTimeout(() => {
+        ball.style.left = '50%';
+        ball.style.bottom = '80px';
+        ball.style.top = 'auto';
+        ball.style.transform = 'translateX(-50%)';
+        isAnimating = false;
+      }, 300);
+    }
+
+    function renderLeaderboard() {
+      const list = document.getElementById('leaderboard-list');
+      list.innerHTML = '';
+      
+      const topPlayers = allPlayers.slice(0, 10);
+      
+      topPlayers.forEach((player, index) => {
+        const entry = document.createElement('div');
+        entry.className = 'player-entry';
+        
+        const config = window.elementSdk?.config || defaultConfig;
+        const isCurrentPlayer = currentPlayerRecord && player.__backendId === currentPlayerRecord.__backendId;
+        
+        if (isCurrentPlayer) {
+          entry.style.background = config.primary_action_color || defaultConfig.primary_action_color;
+        } else {
+          entry.style.background = config.surface_color || defaultConfig.surface_color;
+        }
+        entry.style.color = config.text_color || defaultConfig.text_color;
+        
+        const medal = index === 0 ? '🥇 ' : index === 1 ? '🥈 ' : index === 2 ? '🥉 ' : `${index + 1}. `;
+        
+        entry.innerHTML = `
+          <span class="player-name">${medal}${player.player_name}</span>
+          <span class="player-score">${player.score}</span>
+        `;
+        
+        list.appendChild(entry);
+      });
+    }
+
+    function showToast(message, color) {
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = message;
+      toast.style.background = color;
+      toast.style.color = '#fff';
+      document.body.appendChild(toast);
+      
+      setTimeout(() => {
+        document.body.removeChild(toast);
+      }, 1000);
+    }
+
+    async function onConfigChange(config) {
+      const baseFont = config.font_family || defaultConfig.font_family;
+      const baseFontStack = 'Arial, sans-serif';
+      const customFont = `${baseFont}, ${baseFontStack}`;
+      const baseSize = config.font_size || defaultConfig.font_size;
+
+      document.body.style.background = config.background_color || defaultConfig.background_color;
+      document.body.style.color = config.text_color || defaultConfig.text_color;
+      document.body.style.fontFamily = customFont;
+
+      document.getElementById('game-title').textContent = config.game_title || defaultConfig.game_title;
+      document.getElementById('game-title').style.fontSize = `${baseSize * 2}px`;
+      document.getElementById('game-title').style.color = config.text_color || defaultConfig.text_color;
+      document.getElementById('game-title').style.fontFamily = customFont;
+
+      document.getElementById('instruction').textContent = config.instruction_text || defaultConfig.instruction_text;
+      document.getElementById('instruction').style.fontSize = `${baseSize * 0.875}px`;
+      document.getElementById('instruction').style.color = config.text_color || defaultConfig.text_color;
+      document.getElementById('instruction').style.fontFamily = customFont;
+
+      document.getElementById('score-display').style.background = config.primary_action_color || defaultConfig.primary_action_color;
+      document.getElementById('score-display').style.color = config.text_color || defaultConfig.text_color;
+      document.getElementById('score-display').style.fontSize = `${baseSize * 1.5}px`;
+      document.getElementById('score-display').style.fontFamily = customFont;
+
+      document.getElementById('leaderboard').style.background = config.surface_color || defaultConfig.surface_color;
+      document.getElementById('leaderboard').style.color = config.text_color || defaultConfig.text_color;
+      document.getElementById('leaderboard').style.fontFamily = customFont;
+
+      document.getElementById('leaderboard-title').style.fontSize = `${baseSize * 1.125}px`;
+      document.getElementById('leaderboard-title').style.color = config.text_color || defaultConfig.text_color;
+
+      document.getElementById('name-modal').style.background = `${config.background_color || defaultConfig.background_color}ee`;
+      document.getElementById('name-modal-content').style.background = config.surface_color || defaultConfig.surface_color;
+      document.getElementById('name-modal-content').style.color = config.text_color || defaultConfig.text_color;
+      document.getElementById('name-modal-content').style.fontFamily = customFont;
+
+      const modalTitle = document.querySelector('#name-modal h2');
+      modalTitle.style.fontSize = `${baseSize * 1.5}px`;
+      modalTitle.style.color = config.text_color || defaultConfig.text_color;
+
+      document.getElementById('name-input').style.borderColor = config.primary_action_color || defaultConfig.primary_action_color;
+      document.getElementById('name-input').style.background = config.background_color || defaultConfig.background_color;
+      document.getElementById('name-input').style.color = config.text_color || defaultConfig.text_color;
+      document.getElementById('name-input').style.fontSize = `${baseSize}px`;
+      document.getElementById('name-input').style.fontFamily = customFont;
+
+      document.getElementById('start-button').style.background = config.secondary_action_color || defaultConfig.secondary_action_color;
+      document.getElementById('start-button').style.color = config.text_color || defaultConfig.text_color;
+      document.getElementById('start-button').style.fontSize = `${baseSize * 1.125}px`;
+      document.getElementById('start-button').style.fontFamily = customFont;
+
+      renderLeaderboard();
+    }
+
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (config) => ({
+          recolorables: [
+            {
+              get: () => config.background_color || defaultConfig.background_color,
+              set: (value) => {
+                config.background_color = value;
+                window.elementSdk.setConfig({ background_color: value });
+              }
+            },
+            {
+              get: () => config.surface_color || defaultConfig.surface_color,
+              set: (value) => {
+                config.surface_color = value;
+                window.elementSdk.setConfig({ surface_color: value });
+              }
+            },
+            {
+              get: () => config.text_color || defaultConfig.text_color,
+              set: (value) => {
+                config.text_color = value;
+                window.elementSdk.setConfig({ text_color: value });
+              }
+            },
+            {
+              get: () => config.primary_action_color || defaultConfig.primary_action_color,
+              set: (value) => {
+                config.primary_action_color = value;
+                window.elementSdk.setConfig({ primary_action_color: value });
+              }
+            },
+            {
+              get: () => config.secondary_action_color || defaultConfig.secondary_action_color,
+              set: (value) => {
+                config.secondary_action_color = value;
+                window.elementSdk.setConfig({ secondary_action_color: value });
+              }
+            }
+          ],
+          borderables: [],
+          fontEditable: {
+            get: () => config.font_family || defaultConfig.font_family,
+            set: (value) => {
+              config.font_family = value;
+              window.elementSdk.setConfig({ font_family: value });
+            }
+          },
+          fontSizeable: {
+            get: () => config.font_size || defaultConfig.font_size,
+            set: (value) => {
+              config.font_size = value;
+              window.elementSdk.setConfig({ font_size: value });
+            }
+          }
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ["game_title", config.game_title || defaultConfig.game_title],
+          ["instruction_text", config.instruction_text || defaultConfig.instruction_text]
+        ])
+      });
+    }
+
+    initGame();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9998e70a061ca9cd',t:'MTc2MjMwOTU0Ni4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
